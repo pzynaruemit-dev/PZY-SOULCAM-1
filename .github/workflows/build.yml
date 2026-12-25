@@ -1,0 +1,47 @@
+name: Build PZY Soul Cam
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'PZY-SOULCAM-Source.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: |
+          rm -rf .soul && mkdir .soul
+          unzip -q PZY-SOULCAM-Source.zip -d .soul
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.1.0'
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon --console=plain -p .soul/PZY-SOULCAM build 2>&1 | tee build.log || {
+            { echo '### Build failed'; echo '```'; grep -E -B2 -A8 'error:|What went wrong|Could not' build.log | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PZY-SoulCam-JAR
+          path: .soul/PZY-SOULCAM/build/libs/pzy-soul-cam-*.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
